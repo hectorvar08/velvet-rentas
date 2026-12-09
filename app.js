@@ -4,12 +4,8 @@
 const SB = 'https://hhidailsgjidhsdwwdld.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhoaWRhaWxzZ2ppZGhzZHd3ZGxkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NzUyOTAsImV4cCI6MjExMjM1MTI5MH0.WOlo9TD2GfnXiATldTVYiaMdkmWU7viocbm6TTNmHrM';
 const TZ = 'America/Tijuana';
-const USUARIOS = [
-  { email: 'duena@velvet.test', nombre: 'Dueña' },
-  { email: 'admin@velvet.test', nombre: 'Administrador' },
-  { email: 'trabajadora@velvet.test', nombre: 'Trabajadora' }
-];
-const LS_SES = 'velvet-sesion', LS_CACHE = 'velvet-datos';
+const EMAIL = 'duena@velvet.test';
+const LS_SES = 'velvet-ses2', LS_CACHE = 'velvet-datos2', LS_KEY = 'velvet-llave';
 
 // ================= Utilidades =================
 const $ = s => document.querySelector(s);
@@ -46,6 +42,10 @@ const IC = {
   gente: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7"/><path d="M16 4.5a4 4 0 010 7M22 21c0-3-1.6-5.6-4.5-6.6"/></svg>',
   dinero: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 10v4M18 10v4"/></svg>',
   lupa: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  reloj: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  sale: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>',
+  regresa: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg>',
+  nuevo: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>',
   wa: '<svg viewBox="0 0 24 24"><path d="M3 21l1.7-5A8.5 8.5 0 1112 20.5a8.4 8.4 0 01-4-1z"/></svg>',
   engrane: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>'
 };
@@ -53,6 +53,14 @@ const IC = {
 // ================= Sesión y API =================
 let ses = null;
 try { ses = JSON.parse(localStorage.getItem(LS_SES) || 'null'); } catch (e) { ses = null; }
+if (ses && ses.email !== EMAIL) ses = null;
+// La llave viene en el link (?k=...) y se guarda en el teléfono; así no queda escrita en el código público.
+function llave() {
+  let k = null;
+  try { k = new URLSearchParams(location.search).get('k'); } catch (e) {}
+  if (k) { try { localStorage.setItem(LS_KEY, k); } catch (e) {} return k; }
+  try { return localStorage.getItem(LS_KEY); } catch (e) { return null; }
+}
 const guardaSes = s => { ses = s; try { s ? localStorage.setItem(LS_SES, JSON.stringify(s)) : localStorage.removeItem(LS_SES); } catch (e) {} };
 
 async function authReq(path, body, method = 'POST', token) {
@@ -63,31 +71,38 @@ async function authReq(path, body, method = 'POST', token) {
   if (!r.ok) { const e = new Error(j.error_description || j.msg || j.message || 'Error'); e.status = r.status; throw e; }
   return j;
 }
-const pinPass = pin => 'velvet-' + pin;
-async function entrar(email, pin) {
-  const j = await authReq('token?grant_type=password', { email, password: pinPass(pin) });
-  guardaSes({ at: j.access_token, rt: j.refresh_token, exp: j.expires_at || (Date.now() / 1000 + j.expires_in), uid: j.user.id, email });
+async function entrar() {
+  const k = llave();
+  if (!k) { const e = new Error('sin llave'); e.sinLlave = true; throw e; }
+  const j = await authReq('token?grant_type=password', { email: EMAIL, password: k });
+  guardaSes({ at: j.access_token, rt: j.refresh_token, exp: j.expires_at || (Date.now() / 1000 + j.expires_in), uid: j.user.id, email: EMAIL });
 }
 let refrescando = null;
 async function refrescar() {
-  if (!ses) throw new Error('sin sesión');
-  if (!refrescando) refrescando = authReq('token?grant_type=refresh_token', { refresh_token: ses.rt }).then(j => {
-    guardaSes({ ...ses, at: j.access_token, rt: j.refresh_token, exp: j.expires_at || (Date.now() / 1000 + j.expires_in) });
-  }).finally(() => { refrescando = null; });
+  if (!refrescando) refrescando = (async () => {
+    if (ses && ses.rt) {
+      try {
+        const j = await authReq('token?grant_type=refresh_token', { refresh_token: ses.rt });
+        guardaSes({ ...ses, at: j.access_token, rt: j.refresh_token, exp: j.expires_at || (Date.now() / 1000 + j.expires_in) });
+        return;
+      } catch (e) { if (e.status !== 400 && e.status !== 401) throw e; }
+    }
+    await entrar();
+  })().finally(() => { refrescando = null; });
   return refrescando;
 }
 async function token() {
-  if (!ses) throw new Error('sin sesión');
-  if (ses.exp - Date.now() / 1000 < 90) await refrescar();
+  if (!ses || ses.exp - Date.now() / 1000 < 90) await refrescar();
   return ses.at;
 }
+const sinPermiso = e => e && (e.sinLlave || e.status === 400 || e.status === 401);
 async function api(path, opt = {}, otraVez = true) {
   let t;
-  try { t = await token(); } catch (e) { if (e.status === 400 || e.status === 401) salir(true); throw e; }
+  try { t = await token(); } catch (e) { if (sinPermiso(e)) sinAcceso(e); throw e; }
   const h = { apikey: KEY, Authorization: 'Bearer ' + t, ...(opt.headers || {}) };
   if (opt.body && !(opt.body instanceof Blob)) h['Content-Type'] = 'application/json';
   const r = await fetch(SB + path, { ...opt, headers: h });
-  if (r.status === 401 && otraVez) { try { await refrescar(); } catch (e) { salir(true); throw e; } return api(path, opt, false); }
+  if (r.status === 401 && otraVez) { try { await entrar(); } catch (e) { if (sinPermiso(e)) sinAcceso(e); throw e; } return api(path, opt, false); }
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || j.error || ('Error ' + r.status)); }
   if (r.status === 204) return null;
   const tx = await r.text();
@@ -189,7 +204,7 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = fals
 function banner(t) { const b = $('#banner'); b.innerHTML = `<span>${esc(t)}</span><button data-act="cerrarBanner">Ok</button>`; b.hidden = false; }
 function abrir(titulo, html) {
   const ov = $('#ov');
-  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sh-top"><h2>${esc(titulo)}</h2><button class="cerrar" data-act="cerrar">Cerrar ✕</button></div><div id="shb">${html}</div></div>`;
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div class="sh-top"><h2>${esc(titulo)}</h2><button class="cerrar" data-act="cerrar">Cerrar ✕</button></div><div id="shb">${html}</div></div>`;
   ov.hidden = false; document.body.style.overflow = 'hidden';
   ov.querySelector('.sheet').scrollTop = 0;
 }
@@ -211,32 +226,14 @@ async function guardando(btn, fn) {
 }
 const fotoHtml = (m, cls) => m && m.foto ? `<img class="${cls || ''}" src="${esc(fotoUrl(m.foto))}" alt="" loading="lazy" decoding="async">` : `<div class="ph ${cls || ''}">${IC.vestido}</div>`;
 
-// ================= Login =================
-let loginSel = null, pinBuf = '';
-function pintaLogin(err) {
-  document.body.style.overflow = '';
-  $('#app').innerHTML = `<div class="login"><div class="marca">Velvet</div><div style="letter-spacing:4px;font-size:14px;color:var(--oro);font-weight:700">RENTA DE VESTIDOS</div>
-  ${!loginSel ? `<h2 style="margin-top:16px">¿Quién eres?</h2><div class="who">${USUARIOS.map((u, i) => `<button class="btn" data-act="quien" data-i="${i}">${esc(u.nombre)}</button>`).join('')}</div>` :
-  `<div class="pin"><h2>${esc(loginSel.nombre)}</h2><p style="margin:6px 0 0">Escribe tu número secreto (PIN)</p>
-   <div class="dots">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < pinBuf.length ? 'on' : ''}"></i>`).join('')}</div>
-   <div class="err">${esc(err || '')}</div>
-   <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="tecla" data-n="${n}">${n}</button>`).join('')}<button data-act="otroUsuario" style="font-size:16px">Regresar</button><button data-act="tecla" data-n="0">0</button><button data-act="borrar" style="font-size:16px">Borrar</button></div></div>`}
-  </div>`;
-}
-async function tecla(n) {
-  if (pinBuf.length >= 6) return;
-  pinBuf += n; pintaLogin();
-  if (pinBuf.length === 6) {
-    const pin = pinBuf;
-    try { await entrar(loginSel.email, pin); pinBuf = ''; loginSel = null; arrancar(); }
-    catch (e) { pinBuf = ''; pintaLogin(e.status === 400 ? 'PIN incorrecto, intenta otra vez' : 'Sin conexión, revisa el internet'); }
-  }
-}
-function salir(forzado) {
-  guardaSes(null); try { localStorage.removeItem(LS_CACHE); } catch (e) {}
+// ================= Sin acceso =================
+const CARGANDO = '<div class="cargando"><img src="logo.png" alt=""><p>Abriendo Velvet…</p></div>';
+function sinAcceso(e) {
+  const mala = !(e && e.sinLlave);
+  guardaSes(null); try { localStorage.removeItem(LS_CACHE); } catch (er) {}
   Object.assign(D, { perfil: null, modelos: [], piezas: [], clientas: [], rentas: [], pagos: [], gastos: [], peticiones: [] });
-  vistos = null; cerrar(); loginSel = null; pinBuf = '';
-  pintaLogin(forzado ? 'Tu sesión terminó, entra otra vez' : '');
+  vistos = null; cerrar(); shellDe = '';
+  $('#app').innerHTML = `<div class="cargando"><img src="logo.png" alt=""><h2>${mala ? 'Este link ya no funciona' : 'Abre Velvet desde tu link'}</h2><p>${mala ? 'Pide el link nuevo de Velvet y ábrelo en Safari.' : 'Toca el link de Velvet que te mandaron por WhatsApp. Se abre solo, sin contraseña.'}</p><button class="btn p" onclick="location.reload()">Intentar otra vez</button></div>`;
 }
 
 // ================= Estructura =================
@@ -244,17 +241,16 @@ function tabsHtml() {
   const t = [['inicio', 'Inicio', IC.casa], ['vestidos', 'Vestidos', IC.vestido], ['rentar', 'Rentar', IC.mas], ['clientas', 'Clientas', IC.gente]];
   if (jefe()) t.push(['dinero', 'Dinero', IC.dinero]);
   return `<nav class="tabs" style="--n:${t.length}">${t.map(([k, l, ic]) => k === 'rentar'
-    ? `<button class="rentar" data-act="rentar"><span class="c">${ic}</span><b>${l}</b></button>`
-    : `<button data-go="${k}" class="${view === k ? 'on' : ''}">${ic}<span>${l}</span></button>`).join('')}</nav>`;
+    ? `<button class="rentar" data-act="rentar" aria-label="${l}"><span class="c">${ic}</span><b>${l}</b></button>`
+    : `<button data-go="${k}" class="${view === k ? 'on' : ''}" aria-label="${l}">${ic}<b>${l}</b></button>`).join('')}</nav>`;
 }
 let shellDe = '';
 function pintar() {
-  if (!ses) return pintaLogin();
-  if (!D.perfil) { $('#app').innerHTML = '<p class="cargando">Cargando Velvet…</p>'; return; }
+  if (!ses || !D.perfil) { $('#app').innerHTML = CARGANDO; shellDe = ''; return; }
   if (view === 'dinero' && !jefe()) view = 'inicio';
   const V = VISTAS[view];
   if (shellDe !== view || !$('#cuerpo')) {
-    $('#app').innerHTML = `<header class="top"><div class="marca">Velvet</div><small>${esc(D.perfil.nombre)}<br>${esc(larga(hoy()))}</small></header><main>${V.shell ? V.shell() : ''}<div id="cuerpo"></div></main>${tabsHtml()}`;
+    $('#app').innerHTML = `<header class="top"><img src="logo.png" alt=""><div class="marca">Velvet</div><small>${esc(larga(hoy()))}</small></header><main>${V.shell ? V.shell() : ''}<div id="cuerpo"></div></main>${tabsHtml()}`;
     shellDe = view;
   }
   $('#cuerpo').innerHTML = V.body();
@@ -285,17 +281,16 @@ function vInicio() {
   const deben = D.rentas.filter(r => r.estado === 'devuelta' && debe(r) > 0);
   const fuera = A.filter(r => r.estado === 'entregada').length;
   const apart = A.filter(r => r.estado === 'apartada').length;
-  let html = `<div class="duo st"><button class="btn p" data-act="rentar">${IC.mas} Nueva renta</button>${jefe() ? `<button class="btn" data-act="nuevoModelo">${IC.vestido} Agregar vestido</button>` : `<button class="btn" data-go="vestidos">${IC.vestido} Ver vestidos</button>`}</div>`;
-  html += `<div class="kpis" style="margin-top:12px">${jefe() ? `<div class="kpi"><span>Entró hoy</span><b>${mx(sumaEn(ingresos(), x => x.dia === h))}</b></div>` : ''}<div class="kpi"><span>Vestidos fuera</span><b>${fuera}</b></div><div class="kpi"><span>Apartados</span><b>${apart}</b></div></div>`;
-  const bloque = (cls, titulo, lista, tipo) => lista.length ? `<div class="aviso ${cls}"><div class="t">${titulo}</div>${lista.map(r => rentaFila(r, tipo)).join('')}</div>` : '';
-  const avisos = bloque('rojo', `Atrasados (${tarde.length}): no los han regresado`, tarde, 'tarde')
-    + bloque('azul', `Por entregar hoy o mañana (${entregar.length})`, entregar, 'entrega')
-    + bloque('amb', `Regresan hoy o mañana (${regresan.length})`, regresan, 'regresa')
-    + bloque('verde', `Rentas nuevas de hoy (${nuevas.length})`, nuevas, 'nueva')
-    + bloque('rojo', `Clientas que deben (${deben.length})`, deben, 'debe');
+  let html = `<div class="duo"><button class="btn p" data-act="rentar">${IC.mas} Nueva renta</button>${jefe() ? `<button class="btn" data-act="nuevoModelo">Agregar vestido</button>` : `<button class="btn" data-go="vestidos">Ver vestidos</button>`}</div>`;
+  html += `<div class="kpis" style="margin-top:12px">${jefe() ? `<div class="kpi"><span>Entró hoy</span><b>${mx(sumaEn(ingresos(), x => x.dia === h))}</b></div>` : ''}<div class="kpi"><span>Rentados</span><b>${fuera}</b></div><div class="kpi"><span>Apartados</span><b>${apart}</b></div></div>`;
+  const bloque = (cls, ic, titulo, lista, tipo) => lista.length ? `<div class="aviso ${cls}"><div class="t"><i>${ic}</i><span>${titulo}</span></div>${lista.map(r => rentaFila(r, tipo)).join('')}</div>` : '';
+  const avisos = bloque('rojo', IC.reloj, `Atrasados (${tarde.length}): no los han regresado`, tarde, 'tarde')
+    + bloque('azul', IC.sale, `Por entregar hoy o mañana (${entregar.length})`, entregar, 'entrega')
+    + bloque('amb', IC.regresa, `Regresan hoy o mañana (${regresan.length})`, regresan, 'regresa')
+    + bloque('verde', IC.nuevo, `Rentas nuevas de hoy (${nuevas.length})`, nuevas, 'nueva')
+    + bloque('rojo', IC.dinero, `Clientas que deben (${deben.length})`, deben, 'debe');
   html += `<div class="sec"><h2>Avisos</h2></div>` + (avisos || `<div class="vacio">Todo en orden. No hay entregas ni devoluciones pendientes para hoy o mañana.</div>`);
   if (jefe()) html += `<div style="text-align:center;margin-top:18px"><button class="btn q sm" data-act="ajustes" style="width:auto;margin:0 auto">${IC.engrane} Ajustes</button></div>`;
-  html += `<div style="text-align:center"><button class="link" data-act="salir">Salir de la app</button></div>`;
   return html;
 }
 
@@ -305,7 +300,7 @@ function vVestidosShell() {
   <div class="search"><input class="i" id="qV" type="search" placeholder="Buscar por nombre, color o talla" value="${esc(qV)}" autocomplete="off">${IC.lupa}</div>
   <label class="f" for="fechaV">¿Qué tengo libre para el día…?</label>
   <div class="duo"><input class="i" id="fechaV" type="date" value="${esc(fechaV)}"><button class="btn q sm" data-act="limpiaFecha">Hoy</button></div>
-  <div class="chips" style="margin-top:10px">${[['todos', 'Todos'], ['libre', 'Disponibles'], ['ocupado', 'Ocupados']].map(([k, l]) => `<button class="chip ${fV === k ? 'on' : ''}" data-act="filtroV" data-k="${k}">${l}</button>`).join('')}</div>
+  <div class="seg" style="margin-top:12px">${[['todos', 'Todos'], ['libre', 'Libres'], ['ocupado', 'Ocupados']].map(([k, l]) => `<button class="${fV === k ? 'on' : ''}" data-act="filtroV" data-k="${k}">${l}</button>`).join('')}</div>
   <button class="link" data-act="peticion">Alguien pidió algo que no tengo</button>`;
 }
 function vVestidos() {
@@ -383,7 +378,7 @@ function vDinero() {
   const pagSem = D.gastos.filter(g => g.tipo === 'trabajadora' && g.fecha >= si && g.fecha <= sf).reduce((s, g) => s + num(g.monto), 0);
   const gMes = D.gastos.filter(g => ym(g.fecha) === y);
   let html = `<h1 style="margin:4px 0 12px">Dinero</h1>
-  <div class="chips">${[['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']].map(([k, l]) => `<button class="chip ${periodo === k ? 'on' : ''}" data-act="periodo" data-k="${k}">${l}</button>`).join('')}</div>
+  <div class="seg">${[['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']].map(([k, l]) => `<button class="${periodo === k ? 'on' : ''}" data-act="periodo" data-k="${k}">${l}</button>`).join('')}</div>
   <div class="tot ${gan >= 0 ? 'ok' : 'neg'}" style="margin-top:6px"><span>${esc(etiqueta)}: te quedó</span><b>${mx(gan)}</b></div>
   <div class="kpis" style="margin-top:10px"><div class="kpi"><span>Entró</span><b>${mx(entro)}</b></div><div class="kpi"><span>Gastos</span><b>${mx(G.total)}</b></div><div class="kpi"><span>Rentas</span><b>${G.nRentas}</b></div></div>
   <div class="card" style="margin-top:10px"><div class="linea"><span>Renta del local</span><b>${mx(G.local)}</b></div><div class="linea"><span>Trabajadora (${G.nRentas} × ${mx(c.pago_trabajadora)})</span><b>${mx(G.trab)}</b></div><div class="linea"><span>Otros gastos</span><b>${mx(G.otros)}</b></div></div>
@@ -480,7 +475,7 @@ function formModelo(id) {
 }
 function pzRows() {
   return sheetCtx.piezas.map((p, i) => `<div class="pz"><input class="i" data-pz="${i}" data-k="talla" value="${esc(p.talla)}" placeholder="Ej. M"><input class="i" data-pz="${i}" data-k="color" value="${esc(p.color)}" placeholder="Ej. Vino"><input class="i" data-pz="${i}" data-k="cantidad" inputmode="numeric" value="${esc(p.cantidad)}"><button type="button" class="x" data-act="delPz" data-i="${i}" aria-label="Quitar fila">✕</button></div>
-  <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin:-2px 0 10px"><input type="checkbox" data-pz="${i}" data-k="en_arreglo" ${p.en_arreglo ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--vino)"> En arreglo (no rentar por ahora)</label>`).join('');
+  <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin:-2px 0 10px"><input type="checkbox" data-pz="${i}" data-k="en_arreglo" ${p.en_arreglo ? 'checked' : ''} class="tg"> En arreglo (no rentar por ahora)</label>`).join('');
 }
 function comprimir(file) {
   return new Promise((res, rej) => {
@@ -558,7 +553,7 @@ function pintaRentar() {
   const conflicto = p && libres(p, F.entrega, F.devolucion) <= 0;
   const sugerencias = D.clientas.map(c => `<option value="${esc(c.nombre)}"></option>`).join('');
   box.innerHTML = `<form data-form="renta">
-  <div class="rc" style="cursor:default;border:1px solid var(--line)">${fotoHtml(m)}<div><b>${esc(m ? m.nombre : '')}</b><span>${mx(m ? m.precio : 0)}</span><button type="button" class="link" data-act="cambiarVestido" style="padding:6px 0">Cambiar vestido</button></div></div>
+  <div class="rc" style="cursor:default">${fotoHtml(m)}<div><b>${esc(m ? m.nombre : '')}</b><span>${mx(m ? m.precio : 0)}</span><button type="button" class="link" data-act="cambiarVestido" style="padding:6px 0">Cambiar vestido</button></div></div>
   ${ps.length > 1 ? `<label class="f">¿Qué talla o color?</label><div class="opt">${ps.map(x => { const l = libres(x, F.entrega, F.devolucion); return `<button type="button" class="${F.pieza_id === x.id ? 'on' : ''}" data-act="pieza" data-id="${esc(x.id)}">${esc(piezaTxt(x) || 'Pieza')}<small>${x.en_arreglo ? 'En arreglo' : l > 0 ? `${l} libre${l === 1 ? '' : 's'} en esas fechas` : 'Ocupado en esas fechas'}</small></button>`; }).join('')}</div>` : ''}
   ${!ps.length ? `<div class="warn">Este vestido no tiene piezas registradas. Edítalo para agregar al menos una.</div>` : ''}
   <label class="f" for="fNom">Nombre de la clienta</label>
@@ -573,7 +568,7 @@ function pintaRentar() {
   <label class="f" for="fPre">Precio de la renta</label>
   <input class="i" id="fPre" data-f="precio" inputmode="decimal" value="${esc(F.precio)}">
   <label class="f">¿Cuánto pagó hoy?</label>
-  <div class="trio">${[['mitad', 'La mitad'], ['todo', 'Todo'], ['nada', 'Nada']].map(([k, l]) => `<button type="button" class="chip ${F.antTipo === k ? 'on' : ''}" data-act="antTipo" data-k="${k}" style="min-height:52px">${l}</button>`).join('')}</div>
+  <div class="seg" style="margin-top:0">${[['mitad', 'La mitad'], ['todo', 'Todo'], ['nada', 'Nada']].map(([k, l]) => `<button type="button" class="${F.antTipo === k ? 'on' : ''}" data-act="antTipo" data-k="${k}">${l}</button>`).join('')}</div>
   <input class="i" id="fAnt" data-f="anticipo" inputmode="decimal" value="${esc(F.anticipo)}" style="margin-top:8px">
   <div class="hint" id="faltaTxt">${faltaTxt()}</div>
   <label class="f" for="fNot">Notas (opcional)</label>
@@ -662,7 +657,7 @@ function verRenta(id) {
   if (r.estado === 'apartada') acc = `<button class="btn p" data-act="entregar" data-id="${esc(id)}">Ya se lo llevó</button>`;
   if (r.estado === 'entregada') acc = `<button class="btn ok" data-act="devolver" data-id="${esc(id)}">Ya lo regresó</button>`;
   if (falta > 0 && r.estado !== 'cancelada') acc += `<button class="btn" data-act="pago" data-id="${esc(id)}">Registrar un pago</button>`;
-  abrir(r.clienta_nombre || 'Renta', `<div class="rc" style="cursor:default;border:1px solid var(--line)">${fotoHtml(m)}<div><b>${esc(r.modelo_nombre || '')}</b><span>${esc(r.pieza_txt || '')}</span><span class="m">${esc(estadoTxt)}</span></div></div>
+  abrir(r.clienta_nombre || 'Renta', `<div class="rc" style="cursor:default">${fotoHtml(m)}<div><b>${esc(r.modelo_nombre || '')}</b><span>${esc(r.pieza_txt || '')}</span><span class="m">${esc(estadoTxt)}</span></div></div>
   <div class="card" style="margin-top:12px">
    ${r.fecha_evento ? `<div class="linea"><span>Evento</span><b>${esc(larga(r.fecha_evento))}</b></div>` : ''}
    <div class="linea"><span>Se lo lleva</span><b>${esc(larga(r.entrega))}</b></div>
@@ -785,9 +780,7 @@ function formAjustes() {
   <label class="f" for="aPct">Anticipo para apartar (%)</label><input class="i" id="aPct" name="anticipo_pct" inputmode="numeric" value="${esc(c.anticipo_pct)}">
   <label class="f" for="aTra">Pago a la trabajadora por vestido</label><input class="i" id="aTra" name="pago_trabajadora" inputmode="decimal" value="${esc(c.pago_trabajadora)}">
   <label class="f" for="aLoc">Renta del local al mes</label><input class="i" id="aLoc" name="renta_local" inputmode="decimal" value="${esc(c.renta_local)}">
-  <button class="btn p" style="margin-top:18px" type="submit">Guardar ajustes</button></form>
-  <div class="sec"><h3>Cambiar mi PIN</h3></div>
-  <form data-form="pin"><label class="f" for="nPin">PIN nuevo de 6 números</label><input class="i" id="nPin" name="pin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off"><button class="btn" style="margin-top:12px" type="submit">Cambiar mi PIN</button></form>`);
+  <button class="btn p" style="margin-top:18px" type="submit">Guardar ajustes</button></form>`);
 }
 function formPeticion() {
   sheetCtx = { tipo: 'peticion' };
@@ -805,11 +798,6 @@ document.addEventListener('click', async e => {
     case 'cerrarBanner': $('#banner').hidden = true; return;
     case 'cfNo': $('#cf').hidden = true; cfFn = null; return;
     case 'cfSi': { $('#cf').hidden = true; const f = cfFn; cfFn = null; if (f) f(); return; }
-    case 'quien': loginSel = USUARIOS[+el.dataset.i]; pinBuf = ''; return pintaLogin();
-    case 'otroUsuario': loginSel = null; pinBuf = ''; return pintaLogin();
-    case 'tecla': return tecla(el.dataset.n);
-    case 'borrar': pinBuf = pinBuf.slice(0, -1); return pintaLogin();
-    case 'salir': return confirmar('¿Salir de la app? Tendrás que escribir tu PIN otra vez.', 'Sí, salir', () => salir(false));
     case 'rentar': cerrar(); return abrirRentar(el.dataset.m || null, null);
     case 'rentarA': cerrar(); return abrirRentar(null, id);
     case 'nuevoModelo': cerrar(); return formModelo(null);
@@ -929,12 +917,6 @@ document.addEventListener('submit', async e => {
     if (await guardando(btn, async () => { await upd('config', 1, data); await cargarTodo(); })) { cerrar(); toast('Ajustes guardados'); pintar(); }
     return;
   }
-  if (tipo === 'pin') {
-    const pin = String(fd.get('pin') || '');
-    if (!/^\d{6}$/.test(pin)) return toast('El PIN debe tener 6 números');
-    if (await guardando(btn, async () => { await authReq('user', { password: pinPass(pin) }, 'PUT', await token()); })) { toast('PIN cambiado. Apúntalo en un lugar seguro.'); f.reset(); }
-    return;
-  }
   if (tipo === 'peticion') {
     const texto = String(fd.get('texto') || '').trim(); if (!texto) return toast('Escribe qué pidió');
     if (await guardando(btn, async () => { await ins('peticiones', { texto, fecha: hoy() }); await cargarTodo(); })) { cerrar(); toast('Anotado'); }
@@ -944,13 +926,22 @@ document.addEventListener('submit', async e => {
 
 // ================= Arranque =================
 async function arrancar() {
-  if (!ses) return pintaLogin();
+  if (!ses && !llave()) return sinAcceso({ sinLlave: true });
   const habiaCache = cargaCache();
   if (habiaCache && D.perfil) { vistos = new Set(D.rentas.map(r => r.id)); pintar(); }
-  else $('#app').innerHTML = '<p class="cargando">Cargando Velvet…</p>';
-  try { await cargarTodo(); if (!D.perfil) { toast('Este usuario no tiene permiso'); return salir(false); } pintar(); }
-  catch (e) { if (!ses) return; if (!habiaCache) $('#app').innerHTML = `<div class="cargando"><p>No hay conexión a internet.</p><button class="btn p" onclick="location.reload()" style="max-width:300px;margin:0 auto">Intentar otra vez</button></div>`; else toast('Sin conexión. Mostrando lo último guardado.'); }
+  else $('#app').innerHTML = CARGANDO;
+  try {
+    if (!ses) await entrar();
+    await cargarTodo();
+    if (!D.perfil) return sinAcceso({ status: 403 });
+    pintar();
+  } catch (e) {
+    if (sinPermiso(e)) return sinAcceso(e);
+    if (!habiaCache) $('#app').innerHTML = `<div class="cargando"><img src="logo.png" alt=""><h2>Sin internet</h2><p>Revisa que tengas señal o wifi.</p><button class="btn p" onclick="location.reload()">Intentar otra vez</button></div>`;
+    else toast('Sin conexión. Mostrando lo último guardado.');
+  }
 }
+window.addEventListener('scroll', () => { const t = document.querySelector('.top'); if (t) t.classList.toggle('sc', window.scrollY > 4); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ses && Date.now() - ultimaCarga > 15000) recargar(); });
 setInterval(() => { if (!document.hidden && ses && !ocupado && $('#ov').hidden) recargar(); }, 60000);
 window.addEventListener('pageshow', ev => { if (ev.persisted && ses) recargar(); });
