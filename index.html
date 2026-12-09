@@ -10,8 +10,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Velvet">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png?v=4">
+<link rel="icon" href="icon-192.png?v=4">
 <style>
 :root{--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e;--mut:#6c6c70;--sep:#e3e3e8;--line:#e3e3e8;--fill:rgba(118,118,128,.12);
 --acc:#7b2141;--vino:#7b2141;--accS:rgba(123,33,65,.1);--oro:#b8955c;
@@ -33,7 +33,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .top .marca{font:600 25px/1 ui-serif,"New York",Georgia,serif;color:var(--acc)}
 .top small{margin-left:auto;font-size:15px;color:var(--mut);text-align:right;line-height:1.25}
 .top small:first-letter{text-transform:uppercase}
-main{max-width:760px;margin:0 auto;padding:6px 16px calc(130px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:0 auto;padding:6px 16px calc(130px + env(safe-area-inset-bottom));min-height:calc(100vh - 64px);touch-action:pan-y pinch-zoom}
 /* barra de abajo flotante */
 .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 10px);z-index:30;width:min(calc(100% - 24px),520px);display:grid;grid-template-columns:repeat(var(--n,5),1fr);gap:2px;padding:6px;border-radius:40px;background:rgba(255,255,255,.78);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);box-shadow:0 10px 30px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.7)}
 .tabs button{background:none;border:0;color:#3a3a3c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;border-radius:30px;font-size:12px;font-weight:600;cursor:pointer;padding:4px 0;transition:background .2s,color .2s}
@@ -178,11 +178,11 @@ input[type=date].i{display:flex;align-items:center}
 </style>
 </head>
 <body>
-<div id="app"><div class="cargando"><img src="logo.png" alt=""><p>Abriendo Velvet…</p></div></div>
+<div id="app"><div class="cargando"><img src="logo.png?v=4" alt=""><p>Abriendo Velvet…</p></div></div>
 <div id="ov" hidden></div>
 <div id="cf" hidden></div>
 <div id="toast" hidden></div>
 <div id="banner" hidden></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

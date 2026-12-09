@@ -227,13 +227,13 @@ async function guardando(btn, fn) {
 const fotoHtml = (m, cls) => m && m.foto ? `<img class="${cls || ''}" src="${esc(fotoUrl(m.foto))}" alt="" loading="lazy" decoding="async">` : `<div class="ph ${cls || ''}">${IC.vestido}</div>`;
 
 // ================= Sin acceso =================
-const CARGANDO = '<div class="cargando"><img src="logo.png" alt=""><p>Abriendo Velvet…</p></div>';
+const CARGANDO = '<div class="cargando"><img src="logo.png?v=4" alt=""><p>Abriendo Velvet…</p></div>';
 function sinAcceso(e) {
   const mala = !(e && e.sinLlave);
   guardaSes(null); try { localStorage.removeItem(LS_CACHE); } catch (er) {}
   Object.assign(D, { perfil: null, modelos: [], piezas: [], clientas: [], rentas: [], pagos: [], gastos: [], peticiones: [] });
   vistos = null; cerrar(); shellDe = '';
-  $('#app').innerHTML = `<div class="cargando"><img src="logo.png" alt=""><h2>${mala ? 'Este link ya no funciona' : 'Abre Velvet desde tu link'}</h2><p>${mala ? 'Pide el link nuevo de Velvet y ábrelo en Safari.' : 'Toca el link de Velvet que te mandaron por WhatsApp. Se abre solo, sin contraseña.'}</p><button class="btn p" onclick="location.reload()">Intentar otra vez</button></div>`;
+  $('#app').innerHTML = `<div class="cargando"><img src="logo.png?v=4" alt=""><h2>${mala ? 'Este link ya no funciona' : 'Abre Velvet desde tu link'}</h2><p>${mala ? 'Pide el link nuevo de Velvet y ábrelo en Safari.' : 'Toca el link de Velvet que te mandaron por WhatsApp. Se abre solo, sin contraseña.'}</p><button class="btn p" onclick="location.reload()">Intentar otra vez</button></div>`;
 }
 
 // ================= Estructura =================
@@ -250,7 +250,7 @@ function pintar() {
   if (view === 'dinero' && !jefe()) view = 'inicio';
   const V = VISTAS[view];
   if (shellDe !== view || !$('#cuerpo')) {
-    $('#app').innerHTML = `<header class="top"><img src="logo.png" alt=""><div class="marca">Velvet</div><small>${esc(larga(hoy()))}</small></header><main>${V.shell ? V.shell() : ''}<div id="cuerpo"></div></main>${tabsHtml()}`;
+    $('#app').innerHTML = `<header class="top"><img src="logo.png?v=4" alt=""><div class="marca">Velvet</div><small>${esc(larga(hoy()))}</small></header><main>${V.shell ? V.shell() : ''}<div id="cuerpo"></div></main>${tabsHtml()}`;
     shellDe = view;
   }
   $('#cuerpo').innerHTML = V.body();
@@ -937,10 +937,80 @@ async function arrancar() {
     pintar();
   } catch (e) {
     if (sinPermiso(e)) return sinAcceso(e);
-    if (!habiaCache) $('#app').innerHTML = `<div class="cargando"><img src="logo.png" alt=""><h2>Sin internet</h2><p>Revisa que tengas señal o wifi.</p><button class="btn p" onclick="location.reload()">Intentar otra vez</button></div>`;
+    if (!habiaCache) $('#app').innerHTML = `<div class="cargando"><img src="logo.png?v=4" alt=""><h2>Sin internet</h2><p>Revisa que tengas señal o wifi.</p><button class="btn p" onclick="location.reload()">Intentar otra vez</button></div>`;
     else toast('Sin conexión. Mostrando lo último guardado.');
   }
 }
+// ================= Deslizar entre secciones =================
+(() => {
+  const reducir = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const orden = () => ['inicio', 'vestidos', 'clientas'].concat(jefe() ? ['dinero'] : []);
+  let g = null, ultimoSwipe = 0;
+  const abierto = () => !$('#ov').hidden || !$('#cf').hidden;
+  const sig = dx => { const o = orden(), i = o.indexOf(view), j = i + (dx < 0 ? 1 : -1); return i < 0 || j < 0 || j >= o.length ? null : o[j]; };
+
+  document.addEventListener('touchstart', e => {
+    g = null;
+    if (e.touches.length !== 1 || abierto()) return;
+    const t = e.touches[0], el = e.target;
+    if (!el.closest || !el.closest('main') || el.closest('input,textarea,select,[contenteditable]')) return;
+    if (t.clientX < 16 || t.clientX > window.innerWidth - 16) return; // borde: gesto "atrás" de Safari
+    g = { x: t.clientX, y: t.clientY, dir: '', dx: 0, vel: 0, px: t.clientX, pt: Date.now(), main: $('main') };
+  }, { passive: true });
+
+  document.addEventListener('touchmove', e => {
+    if (!g) return;
+    if (e.touches.length !== 1) { g = null; return; }
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.dir) {
+      if (Math.hypot(dx, dy) < 10) return;
+      g.dir = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'h' : 'v';
+    }
+    if (g.dir !== 'h') return;
+    if (e.cancelable) e.preventDefault();
+    const ahora = Date.now();
+    if (ahora > g.pt) g.vel = (t.clientX - g.px) / (ahora - g.pt);
+    g.px = t.clientX; g.pt = ahora; g.dx = dx;
+    g.main.style.transition = 'none';
+    g.main.style.transform = `translateX(${sig(dx) ? dx : dx * 0.25}px)`;
+  }, { passive: false });
+
+  const fin = e => {
+    const s = g; g = null;
+    if (!s || s.dir !== 'h') return;
+    ultimoSwipe = Date.now();
+    const m = s.main, w = m.offsetWidth || window.innerWidth, dx = s.dx, next = sig(dx);
+    const rapido = Math.abs(s.vel) > 0.45 && Math.abs(dx) > 40 && Math.sign(s.vel) === Math.sign(dx);
+    const ok = e.type === 'touchend' && next && (Math.abs(dx) > w * 0.28 || rapido);
+    if (!ok) { // volver a su lugar
+      if (reducir()) { m.style.cssText = ''; return; }
+      m.style.transition = 'transform .25s cubic-bezier(.2,.9,.3,1)'; m.style.transform = 'translateX(0)';
+      setTimeout(() => { m.style.cssText = ''; }, 280);
+      return;
+    }
+    const sgn = dx < 0 ? -1 : 1;
+    if (reducir()) { m.style.cssText = ''; ir(next); return; }
+    m.style.transition = 'transform .17s ease-in'; m.style.transform = `translateX(${sgn * w}px)`;
+    setTimeout(() => {
+      ir(next);
+      const n = $('main'); if (!n) return;
+      n.style.transition = 'none'; n.style.opacity = '0'; n.style.transform = `translateX(${sgn * w * 0.35}px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        n.style.transition = 'transform .26s cubic-bezier(.2,.9,.3,1), opacity .26s cubic-bezier(.2,.9,.3,1)';
+        n.style.transform = 'translateX(0)'; n.style.opacity = '1';
+        setTimeout(() => { n.style.cssText = ''; }, 300);
+      }));
+    }, 175);
+  };
+  document.addEventListener('touchend', fin);
+  document.addEventListener('touchcancel', fin);
+
+  // Evita el toque accidental justo después de deslizar
+  document.addEventListener('click', e => {
+    if (Date.now() - ultimoSwipe < 400) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+})();
+
 window.addEventListener('scroll', () => { const t = document.querySelector('.top'); if (t) t.classList.toggle('sc', window.scrollY > 4); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ses && Date.now() - ultimaCarga > 15000) recargar(); });
 setInterval(() => { if (!document.hidden && ses && !ocupado && $('#ov').hidden) recargar(); }, 60000);
