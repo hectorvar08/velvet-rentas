@@ -942,65 +942,75 @@ async function arrancar() {
   }
 }
 // ================= Deslizar entre secciones =================
+// Como Instagram: la sección de al lado se va viendo mientras el dedo se mueve.
 (() => {
   const reducir = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const orden = () => ['inicio', 'vestidos', 'clientas'].concat(jefe() ? ['dinero'] : []);
-  let g = null, ultimoSwipe = 0;
   const abierto = () => !$('#ov').hidden || !$('#cf').hidden;
-  const sig = dx => { const o = orden(), i = o.indexOf(view), j = i + (dx < 0 ? 1 : -1); return i < 0 || j < 0 || j >= o.length ? null : o[j]; };
+  const vecina = lado => { const o = orden(), i = o.indexOf(view), j = i + lado; return i < 0 || j < 0 || j >= o.length ? null : o[j]; };
+  const CURVA = 'transform .3s cubic-bezier(.2,.8,.2,1)';
+  let g = null, ultimoSwipe = 0, animando = false;
+
+  function hacerPeek(v) {
+    const V = VISTAS[v]; if (!V) return null;
+    // Marco fijo que recorta (para que nada se salga de la pantalla) con la otra sección adentro
+    const w = document.createElement('div');
+    w.className = 'peekw'; w.setAttribute('aria-hidden', 'true'); w.inert = true;
+    const top = Math.max(0, ($('.top') || { getBoundingClientRect: () => ({ bottom: 0 }) }).getBoundingClientRect().bottom);
+    w.style.top = top + 'px';
+    w.innerHTML = `<div class="peek"><div>${V.shell ? V.shell() : ''}<div>${V.body()}</div></div></div>`;
+    w.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+    document.body.appendChild(w);
+    return w;
+  }
+  function quitarPeek(s) { if (s && s.peek) { s.peek.remove(); s.peek = null; } }
+  function mover(s, x, trans) {
+    s.main.style.transition = trans || 'none';
+    s.main.style.transform = `translateX(${x}px)`;
+    if (s.peek) { const p = s.peek.firstChild; p.style.transition = trans || 'none'; p.style.transform = `translateX(${x + s.lado * s.w}px)`; }
+  }
 
   document.addEventListener('touchstart', e => {
     g = null;
-    if (e.touches.length !== 1 || abierto()) return;
+    if (animando || e.touches.length !== 1 || abierto()) return;
     const t = e.touches[0], el = e.target;
     if (!el.closest || !el.closest('main') || el.closest('input,textarea,select,[contenteditable]')) return;
     if (t.clientX < 16 || t.clientX > window.innerWidth - 16) return; // borde: gesto "atrás" de Safari
-    g = { x: t.clientX, y: t.clientY, dir: '', dx: 0, vel: 0, px: t.clientX, pt: Date.now(), main: $('main') };
+    g = { x: t.clientX, y: t.clientY, dir: '', dx: 0, vel: 0, px: t.clientX, pt: Date.now(), main: $('main'), w: window.innerWidth, lado: 0, peek: null };
   }, { passive: true });
 
   document.addEventListener('touchmove', e => {
     if (!g) return;
-    if (e.touches.length !== 1) { g = null; return; }
+    if (e.touches.length !== 1) { const s = g; g = null; if (s.dir === 'h') { s.main.style.cssText = ''; quitarPeek(s); } return; }
     const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
     if (!g.dir) {
-      if (Math.hypot(dx, dy) < 10) return;
-      g.dir = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'h' : 'v';
+      if (Math.hypot(dx, dy) < 8) return;
+      g.dir = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+      if (g.dir === 'h') g.main.style.willChange = 'transform';
     }
     if (g.dir !== 'h') return;
     if (e.cancelable) e.preventDefault();
     const ahora = Date.now();
     if (ahora > g.pt) g.vel = (t.clientX - g.px) / (ahora - g.pt);
     g.px = t.clientX; g.pt = ahora; g.dx = dx;
-    g.main.style.transition = 'none';
-    g.main.style.transform = `translateX(${sig(dx) ? dx : dx * 0.25}px)`;
+    const lado = dx < 0 ? 1 : -1;
+    if (lado !== g.lado) { quitarPeek(g); g.lado = lado; const v = vecina(lado); g.next = v; if (v) g.peek = hacerPeek(v); }
+    mover(g, g.next ? dx : dx * 0.25);
   }, { passive: false });
 
   const fin = e => {
     const s = g; g = null;
     if (!s || s.dir !== 'h') return;
     ultimoSwipe = Date.now();
-    const m = s.main, w = m.offsetWidth || window.innerWidth, dx = s.dx, next = sig(dx);
-    const rapido = Math.abs(s.vel) > 0.45 && Math.abs(dx) > 40 && Math.sign(s.vel) === Math.sign(dx);
-    const ok = e.type === 'touchend' && next && (Math.abs(dx) > w * 0.28 || rapido);
-    if (!ok) { // volver a su lugar
-      if (reducir()) { m.style.cssText = ''; return; }
-      m.style.transition = 'transform .25s cubic-bezier(.2,.9,.3,1)'; m.style.transform = 'translateX(0)';
-      setTimeout(() => { m.style.cssText = ''; }, 280);
-      return;
-    }
-    const sgn = dx < 0 ? -1 : 1;
-    if (reducir()) { m.style.cssText = ''; ir(next); return; }
-    m.style.transition = 'transform .17s ease-in'; m.style.transform = `translateX(${sgn * w}px)`;
-    setTimeout(() => {
-      ir(next);
-      const n = $('main'); if (!n) return;
-      n.style.transition = 'none'; n.style.opacity = '0'; n.style.transform = `translateX(${sgn * w * 0.35}px)`;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        n.style.transition = 'transform .26s cubic-bezier(.2,.9,.3,1), opacity .26s cubic-bezier(.2,.9,.3,1)';
-        n.style.transform = 'translateX(0)'; n.style.opacity = '1';
-        setTimeout(() => { n.style.cssText = ''; }, 300);
-      }));
-    }, 175);
+    const dx = s.dx, w = s.w;
+    const rapido = Math.abs(s.vel) > 0.35 && Math.abs(dx) > 30 && Math.sign(s.vel) === Math.sign(dx);
+    const ok = e.type === 'touchend' && s.next && s.peek && (Math.abs(dx) > w * 0.35 || rapido);
+    const limpiar = () => { s.main.style.cssText = ''; quitarPeek(s); animando = false; };
+    if (reducir()) { if (ok) { quitarPeek(s); ir(s.next); } limpiar(); return; }
+    animando = true;
+    if (!ok) { mover(s, 0, CURVA); setTimeout(limpiar, 320); return; }
+    mover(s, -s.lado * w, CURVA);
+    setTimeout(() => { ir(s.next); quitarPeek(s); animando = false; }, 310);
   };
   document.addEventListener('touchend', fin);
   document.addEventListener('touchcancel', fin);

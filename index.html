@@ -19,6 +19,7 @@
 --r:20px;color-scheme:light}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
+#app{overflow-x:clip}
 body{background:var(--bg);color:var(--ink);font:400 18px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%;letter-spacing:-.01em}
 button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 h1,h2,h3{margin:0;line-height:1.15}
@@ -34,6 +35,9 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .top small{margin-left:auto;font-size:15px;color:var(--mut);text-align:right;line-height:1.25}
 .top small:first-letter{text-transform:uppercase}
 main{max-width:760px;margin:0 auto;padding:6px 16px calc(130px + env(safe-area-inset-bottom));min-height:calc(100vh - 64px);touch-action:pan-y pinch-zoom}
+.peekw{position:fixed;left:0;right:0;bottom:0;z-index:10;overflow:hidden;pointer-events:none}
+.peek{position:absolute;inset:0;background:var(--bg);will-change:transform}
+.peek>div{max-width:760px;margin:0 auto;padding:6px 16px}
 /* barra de abajo flotante */
 .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 10px);z-index:30;width:min(calc(100% - 24px),520px);display:grid;grid-template-columns:repeat(var(--n,5),1fr);gap:2px;padding:6px;border-radius:40px;background:rgba(255,255,255,.78);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);box-shadow:0 10px 30px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.7)}
 .tabs button{background:none;border:0;color:#3a3a3c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;border-radius:30px;font-size:12px;font-weight:600;cursor:pointer;padding:4px 0;transition:background .2s,color .2s}
@@ -183,6 +187,6 @@ input[type=date].i{display:flex;align-items:center}
 <div id="cf" hidden></div>
 <div id="toast" hidden></div>
 <div id="banner" hidden></div>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
